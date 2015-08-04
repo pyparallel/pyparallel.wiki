@@ -2,11 +2,11 @@ PyParallel development was initially located at <https://hg.python.org/sandbox/t
 
 In August 2015, the repository was migrated to <https://github.com/pyparallel/pyparallel>.  This was done as follows:
 
-1. Clone <https://github.com/fingolfin/git-remote-hg> into ~/src/git-remote-hg, add ~/src/git-remote-hg to PATH.
+1 Clone <https://github.com/fingolfin/git-remote-hg> into ~/src/git-remote-hg, add ~/src/git-remote-hg to PATH.
 
 The fingolfin fork was necessary as there's a bug in the upstream felipec repo: <https://github.com/felipec/git-remote-hg/issues/27>.
 
-2. Git clone <https://bitbucket.org/tpn/pyparallel> as follows:
+1 Git clone <https://bitbucket.org/tpn/pyparallel> as follows:
 
 ```
 % which git-remote-hg
@@ -17,7 +17,7 @@ The fingolfin fork was necessary as there's a bug in the upstream felipec repo: 
 
 This process took a few hours.  Once completed, the `px-bb-gh` repo had all branches and tags from the Mecurial repo.  I ran `git gc --aggressive` at this point too.
 
-3. Create empty <https://github.com/pyparallel/pyparallel> repo and push `px-bb-gh` to it.
+3 Create empty <https://github.com/pyparallel/pyparallel> repo and push `px-bb-gh` to it.
 
 This took a bit of fiddling with `.git/config` and remotes and checking out the right branches and whatnot.  The current `.git/config` for the repo looks like this:
 
@@ -72,7 +72,7 @@ Reviewing my zsh history (I should have taken better notes), it looks like the f
 % git push --tags
 ```
 
-4. Mecurial/Git Synchronization
+4 Mecurial/Git Synchronization
 
 I keep `~/src/pyparallel` as a hg clone of <https://bitbucket.org/tpn/pyparallel>.  Its `.hg/hgrc` looks like this:
 
