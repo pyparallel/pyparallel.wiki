@@ -2,11 +2,11 @@ PyParallel development was initially located at <https://hg.python.org/sandbox/t
 
 In August 2015, the repository was migrated to <https://github.com/pyparallel/pyparallel>.  This was done as follows:
 
-1 Clone <https://github.com/fingolfin/git-remote-hg> into ~/src/git-remote-hg, add ~/src/git-remote-hg to PATH.
+#### 1. Clone <https://github.com/fingolfin/git-remote-hg> into ~/src/git-remote-hg, add ~/src/git-remote-hg to PATH.
 
 The fingolfin fork was necessary as there's a bug in the upstream felipec repo: <https://github.com/felipec/git-remote-hg/issues/27>.
 
-1 Git clone <https://bitbucket.org/tpn/pyparallel> as follows:
+#### 2. Git clone <https://bitbucket.org/tpn/pyparallel> as follows:
 
 ```
 % which git-remote-hg
@@ -17,7 +17,7 @@ The fingolfin fork was necessary as there's a bug in the upstream felipec repo: 
 
 This process took a few hours.  Once completed, the `px-bb-gh` repo had all branches and tags from the Mecurial repo.  I ran `git gc --aggressive` at this point too.
 
-3 Create empty <https://github.com/pyparallel/pyparallel> repo and push `px-bb-gh` to it.
+#### 3. Create empty <https://github.com/pyparallel/pyparallel> repo and push `px-bb-gh` to it.
 
 This took a bit of fiddling with `.git/config` and remotes and checking out the right branches and whatnot.  The current `.git/config` for the repo looks like this:
 
@@ -72,7 +72,7 @@ Reviewing my zsh history (I should have taken better notes), it looks like the f
 % git push --tags
 ```
 
-4 Mecurial/Git Synchronization
+### 4. Mecurial/Git Synchronization
 
 I keep `~/src/pyparallel` as a hg clone of <https://bitbucket.org/tpn/pyparallel>.  Its `.hg/hgrc` looks like this:
 
@@ -113,7 +113,7 @@ remote: adding file changes
 remote: added 3273 changesets with 7526 changes to 1622 files
 ```
 
-I can then bring those changes in via the `px-bb-gh` git repo:
+I can then bring those changes in via the `px-bb-gh` git repo.  (I'm not sure why it appears to re-sync all the branches -- anyone else?)
 ```
 % cd ~/src/px-bb-gh
 % git fetch bitbucket
@@ -124,5 +124,111 @@ adding file changes
 added 3273 changesets with 7526 changes to 1622 files                                                                                            
 progress revision 99 'px-pyclear-hackery' (100/58457)
 ...
+progress revision 80699 'px-pyclear-hackery' (80700/58457)
+progress revision 80799 'px-pyclear-hackery' (80800/58457)
+progress revision 80899 'px-pyclear-hackery' (80900/58457)
+progress revision 36999 '3.3-px-pygotham-2014-sprint' (37000/78475)
+progress revision 37099 '3.3-px-pygotham-2014-sprint' (37100/78475)
+progress revision 37199 '3.3-px-pygotham-2014-sprint' (37200/78475)
+progress revision 37299 '3.3-px-pygotham-2014-sprint' (37300/78475)
+...
+progress revision 83599 '3.3-px-pygotham-2014-sprint' (83600/78475)
+progress revision 83699 '3.3-px-pygotham-2014-sprint' (83700/78475)
+progress revision 83799 '3.3-px-pygotham-2014-sprint' (83800/78475)
+progress revision 83899 '3.3-px-pygotham-2014-sprint' (83900/78475)
+progress revision 83999 '3.3-px-pygotham-2014-sprint' (84000/78475)
+WARNING: Branch 'default' has more than one head, consider merging
+progress revision 84099 'default' (84100/90419)
+progress revision 84199 'default' (84200/90419)
+progress revision 84299 'default' (84300/90419)
+progress revision 84399 'default' (84400/90419)
+...
+progress revision 97399 'default' (97400/90419)
+progress revision 97499 'default' (97500/90419)
+progress revision 97699 'default' (97700/90419)
+progress revision 97799 'default' (97800/90419)
+progress revision 94299 '3.3-px' (94300/78838)
+progress revision 94399 '3.3-px' (94400/78838)
+progress revision 94499 '3.3-px' (94500/78838)
+progress revision 84899 '2.7' (84900/78977)
+progress revision 85299 '2.7' (85300/78977)
+progress revision 85699 '2.7' (85700/78977)
+progress revision 85899 '2.7' (85900/78977)
+progress revision 86399 '2.7' (86400/78977)
+...
+progress revision 93799 '2.7' (93800/78977)
+progress revision 93899 '2.7' (93900/78977)
+progress revision 94099 '2.7' (94100/78977)
+progress revision 96199 '2.7' (96200/78977)
+progress revision 97299 '2.7' (97300/78977)
+progress revision 97599 '2.7' (97600/78977)
+From hg::https://bitbucket.org/tpn/pyparallel
+   10d26e3..fade4de  branches/default -> origin/branches/default
+   b3a8761..001e268  branches/3.4 -> origin/branches/3.4
+ * [new branch]      branches/3.5 -> origin/branches/3.5
+   fdce6aa..131a5ac  branches/3.2 -> origin/branches/3.2
+   01dd059..f85ef9d  branches/2.7 -> origin/branches/2.7
+   0ebdb0f..c949c34  branches/3.3 -> origin/branches/3.3
+   10d26e3..fade4de  master     -> origin/master
+ * [new tag]         v2.7.10    -> v2.7.10
+ * [new tag]         v2.7.10rc1 -> v2.7.10rc1
+ * [new tag]         v3.4.3     -> v3.4.3
+ * [new tag]         v3.4.3rc1  -> v3.4.3rc1
+ * [new tag]         v3.5.0a1   -> v3.5.0a1
+ * [new tag]         v3.5.0a2   -> v3.5.0a2
+ * [new tag]         v3.5.0a3   -> v3.5.0a3
+ * [new tag]         v3.5.0a4   -> v3.5.0a4
+ * [new tag]         v3.5.0b1   -> v3.5.0b1
+ * [new tag]         v3.5.0b2   -> v3.5.0b2
+ * [new tag]         v3.5.0b3   -> v3.5.0b3
+ * [new tag]         v3.5.0b4   -> v3.5.0b4
 ```
 
+Pushing the CPython changes from Mercurial back to Github:
+
+```
+% cd ~/src/px-bb-gh
+% git pull
+<merge change>
+% git push 
+Counting objects: 1, done.
+Writing objects: 100% (1/1), 246 bytes | 0 bytes/s, done.
+Total 1 (delta 0), reused 0 (delta 0)
+To gh:pyparallel/pyparallel
+   838755d..c41a054  branches/3.3-px -> branches/3.3-px
+% git push --tags
+Counting objects: 19122, done.
+Delta compression using up to 8 threads.
+Compressing objects: 100% (6696/6696), done.
+Writing objects: 100% (19122/19122), 119.49 MiB | 30.66 MiB/s, done.
+Total 19122 (delta 14633), reused 16841 (delta 12363)
+To gh:pyparallel/pyparallel
+ * [new tag]         v2.7.10 -> v2.7.10
+ * [new tag]         v2.7.10rc1 -> v2.7.10rc1
+ * [new tag]         v3.4.3 -> v3.4.3
+ * [new tag]         v3.4.3rc1 -> v3.4.3rc1
+ * [new tag]         v3.5.0a1 -> v3.5.0a1
+ * [new tag]         v3.5.0a2 -> v3.5.0a2
+ * [new tag]         v3.5.0a3 -> v3.5.0a3
+ * [new tag]         v3.5.0a4 -> v3.5.0a4
+ * [new tag]         v3.5.0b1 -> v3.5.0b1
+ * [new tag]         v3.5.0b2 -> v3.5.0b2
+ * [new tag]         v3.5.0b3 -> v3.5.0b3
+ * [new tag]         v3.5.0b4 -> v3.5.0b4
+```
+
+To push new CPython branches from Mecurial to Github:
+
+```
+% cd ~/src/px-bb-gh
+% git checkout -b branches/3.5
+% git push --set-upstream origin branches/3.5
+Counting objects: 522, done.
+Delta compression using up to 8 threads.
+Compressing objects: 100% (218/218), done.
+Writing objects: 100% (522/522), 1.62 MiB | 0 bytes/s, done.
+Total 522 (delta 416), reused 410 (delta 304)
+To gh:pyparallel/pyparallel
+ * [new branch]      branches/3.5 -> branches/3.5
+Branch branches/3.5 set up to track remote branch branches/3.5 from origin.
+```
