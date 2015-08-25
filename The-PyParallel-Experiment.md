@@ -278,7 +278,7 @@ The primary recipient of `Py_GUARD()` is `gcmodule.c`.  If a parallel thread eve
 We later add additional guards for protecting not only contexts but object and memory allocations as well.  It is valuable during development to be able to test (and assert, if necessary) that a given `PyObject *op` is a main thread object or a parallel thread object:
 
  - `Py_GUARD_OBJ(o)`: if we're main thread and `o` is a parallel object: *crash*.
- - `Px_GUARD_OBJ(o)`: if we're a parallel thread  `o` is a main thread object: *crash*.
+ - `Px_GUARD_OBJ(o)`: if we're a parallel thread and `o` is a main thread object: *crash*.
  - `PyPx_GUARD_OBJ(o)`: *context sensitive crash*: if we're a main thread and `o` is a parallel object: *crash*.  If we're a parallel thread and `o` is a main thread object: *also crash*.
 
 Likewise, for a given `void *ptr` memory allocation:
