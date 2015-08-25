@@ -49,7 +49,9 @@ We introduce one new restriction that will affect existing Python code (and C ex
 
 For the CPython interpreter internals (in C), this means avoiding the following: freelist manipulation, first-use static PyObject initialization, and unicode interning.  On the Python side, this means avoiding mutation of global state (or, more specifically, avoiding mutation Python objects that were allocated from the main thread).
 
-We approached the problem of referencing counting and garbage collection within parallel contexts using a rigorous engineering methodology that can be summed up as follows: *let's not do it, and see what happens*.  Nothing happened, so we don't do it.  Instead, we manage object lifetime and memory allocation in parallel contexts by exploiting the temporal and predicatable nature of the protocol callbacks, which map closely to TCP/IP states (`connection_made()`, `data_received()`, `send_complete()`, etc).
+We approached the problem of referencing counting and garbage collection within parallel contexts using a rigorous engineering methodology that can be summed up as follows: *let's not do it, and see what happens*.  Nothing happened, so we don't do it.
+
+Instead, we manage object lifetime and memory allocation in parallel contexts by exploiting the temporal and predicatable nature of the protocol callbacks, which map closely to TCP/IP states (`connection_made()`, `data_received()`, `send_complete()`, etc).
 
 A snapshot is taken prior to invoking the callback and then rolled back upon completion.  Object lifetime is therefore governed by the duration of the callback; all objects allocated during the processing of a HTTP request, for example, including the final bytes object we send as a response, will immediately cease to exist the moment our TCP/IP stack informs us the send completed.  (Specifically, we perform the rollback activity upon receipt of the completion notification.)
 
