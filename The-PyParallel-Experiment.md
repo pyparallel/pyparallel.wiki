@@ -244,27 +244,67 @@ def t4_2():
     print(result)
 ```
 
-Granted, it was prefaced with the caveat *"for lists less than 150 items, otherwise, not so much with the working"*, and the implementation was pretty horrendous.  However, it worked well enough to serve as a proof of concept; the approach had merit.
+Granted, it was prefaced with the caveat *"for lists less than 150 items, otherwise, not so much with the working"*, and the implementation was pretty horrendous.  However, it worked well enough to serve as a proof of concept: we *could* intercept thread-sensitive parts of the interpreter, redirect them to an alternate thread-safe implementation, and things would basically work.  The idea had demonstrable merit.
 
 > *It's fun to look back on the initial commits.  [`pyparallel.c`](https://hg.python.org/sandbox/trent/file/58ccd7d90f5b/Python/pyparallel.c) was an adorable 50-odd lines at the time.  It [currently](https://github.com/pyparallel/pyparallel/blob/branches/3.3-px/Python/pyparallel.c) sits at 14,433 lines at the time of writing.  We feel this is an appropriate time to quote Wes McKinney, mostly as a self-defense strategy: [few things kill productivity in a new project like prematurely breaking things up into lots of small files](https://twitter.com/wesmckinn/status/550030559703863296).*
 
+We abandoned `parallel.map()` at this point and switched focus to our ideas for an [async façade](https://speakerdeck.com/trent/parallelizing-the-python-interpreter-an-alternate-approach-to-async?slide=4).  (We had sketched out the ideas for our new parallel and asynchronous I/O interfaces a [month earlier](https://hg.python.org/sandbox/trent.peps/rev/61311841217d), in our [pep-async][].)
 
+[pep-async]: https://github.com/pyparallel/pyparallel/wiki/pep-async.
 
---
-...
---
-...words words words... topic change!
+Our async façade was inspired by the new [threadpool APIs](https://msdn.microsoft.com/en-us/library/windows/desktop/ms686980(v=vs.85).aspx) introduced in Windows Vista.  We sketched out the following set of interfaces:
 
-`async.submit_work()` emerged, a bare-bones wrapper around Windows' `TrySubmitThreadpoolWork`.
+ - *Submission of arbitrary work*.
 
-```python
-import async
-def hello(a):
-    a + 1
+    ```python
+    async.submit_work(func, args, kwds, callback=None, errback=None)
+    ```
+    Calls `result = func(args, kwds)` in a parallel context, then `callback(result)` if non-null (also in a parallel context), or `errback()` if an error occurred.
     
-args = (1,)
-async.submit_work(callback, args, errback=None)
-```
+ - *Submission of waits*.
+
+    ```python
+    async.submit_wait(obj, func, args, kwds, ...)
+    ```
+    
+    Calls `func(args, kwds)` from a parallel thread when `obj` is signalled.
+
+ - *Submission of asynchronous file I/O.*
+
+    ```python
+    f = async.open(filename, 'wb')
+    async.write(f, buf, callback=None, errback=None)
+    ```
+    Write `buf` to file `f` asynchronously.  That is, immediately return from the `write()` call.  Upon completion of the write, call `callback()` if provided, or `errback()` if an error occurred.
+
+ - *Submission of timers*.
+
+    ```python
+    async.submit_timer(time, func, args, kwds, ...)
+    async.submit_interval(interval, func, args, kwds, ...)
+    ```
+    
+    Calls `func(args, kwds)` from a parallel thread at time `time`, or every `interval` (e.g. every 10 milliseconds).
+    
+    > *XXX this next bit is out of context, fix.*
+    
+    > *Note:* we never got around to implementing these two functions, instead preferring to tackle the async client/server interface below, which we perceived as much more difficult, and we wanted to have a prototype working in under 3 months, ready for presentation at the [PyCon 2013 Developer Summit](https://speakerdeck.com/trent/parallelizing-the-python-interpreter-an-alternate-approach-to-async).  However, as part of our SSE-accelerated HTTP parser work, [we implement a "shared" gmtime() timer](https://github.com/pyparallel/pyparallel/commit/6ddbb8d65c4aaef17200d6c99f46de6250fea9da), which uses a threadpool timer that runs every second to format the current time into the HTTP format expected in response headers (`Date: Sat, 16 May 2015 15:21:34 GMT\r\n`).  On the request processing side, we obtain a shared reader lock and then simply `memcpy` the 23 bytes directly into our response header's buffer, [seen here](https://github.com/pyparallel/pyparallel/commit/455cf21e46a4cc1d9f1b709ecffa6b40673bbf03#diff-b0b8f95afec2cd7e65170f8bb30544b8R8211).
+    
+ - *Asynchronous client/server services.*
+    
+    ```python
+    client = async.client(host, port)
+    server = async.server(host, port)
+    async.register(transport=client, protocol=ClientProtocol)
+    async.register(transport=server, protocol=ServerProtocol)
+    ```
+
+[SubmitThreadpoolWork]:
+[SubmitThreadpoolTimer]:
+[CreateThreadpoolIo]:
+[StartThreadpoolIo]: 
+
+
 
 > #### Threadpool Sidebar
 > An important design decision is worth noting at this point: PyParallel avoids creating threads manually.  Specifically, it is designed to be as thread agnostic as possible, keeping in sympathy with the Windows kernel architecture, which itself is geared toward thread agnosticism.
