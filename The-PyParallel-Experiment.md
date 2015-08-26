@@ -51,7 +51,7 @@ For the CPython interpreter internals (in C), this means avoiding the following:
 
 We approached the problem of referencing counting and garbage collection within parallel contexts using a rigorous engineering methodology that can be summed up as follows: *let's not do it, and see what happens*.  Nothing happened, so we don't do it.
 
-Instead, we manage object lifetime and memory allocation in parallel contexts by exploiting the temporal and predicatable nature of the protocol callbacks, which map closely to TCP/IP states (`connection_made()`, `data_received()`, `send_complete()`, etc).
+Instead, we manage object lifetime and memory allocation in parallel contexts by exploiting the temporal and predictable nature of the protocol callbacks, which map closely to TCP/IP states (`connection_made()`, `data_received()`, `send_complete()`, etc).
 
 A snapshot is taken prior to invoking the callback and then rolled back upon completion.  Object lifetime is therefore governed by the duration of the callback; all objects allocated during the processing of a HTTP request, for example, including the final bytes object we send as a response, will immediately cease to exist the moment our TCP/IP stack informs us the send completed.  (Specifically, we perform the rollback activity upon receipt of the completion notification.)
 
@@ -61,7 +61,7 @@ Thus, PyParallel requires no changes to existing reference counting and garbage 
 
 This is significant when you factor in how Python's scoping works at a language level: Python code executing in a parallel thread can freely access any non-local variables created by the "main thread".  That is, it has the exact same scoping and variable name resolution rules as any other Python code.  This facilitates loading large data structures from the main thread and then freely accessing them from parallel callbacks.
 
-We demonstrate this with our simple [Wikipedia "instant search" server](https://github.com/pyparallel/pyparallel/blob/branches/3.3-px/examples/wiki/wiki.py#L294), which loads a trie with 27 million entries, each one mapping a title to a 64-bit byte offset within a 60GB XML file.  We then load a sorted NumPy array of all 64-bit offsets, which allows us to extract the exact byte range a given title's content appears within the XML file, allowing a client to issue a ranged request for those bytes to get the exact content via a single call to `TransmitFile`, which returns immediately, but sets up the necessary structures for the kernel to send that byte range directly to the client without further interaction from us.  (*XXX: this isn't an application to Guinnness World Records' Longest Sentence Award.  Fix.*)  The working set size of the `python.exe` process is about 11GB when the trie and NumPy array are loaded.  Thus, `multiprocessing` would not be feasible, as you'd have 8x11GB if you had 8 cores and 8 workers.  The number of allocated objects is around 27.1 million thanks to the fact that our `datrie` library has to allocate a `PyObject` if the value is greater than a 32-bit integer (or an arbitrary object).  This is significant because it demonstrates the competitive advantage PyParallel has against other languages when dealing with large heap sizes whilst simultaneously avoiding the need for continual GC-motivated heap traversal.  We ellaborate on this shortly.
+We demonstrate this with our simple [Wikipedia "instant search" server](https://github.com/pyparallel/pyparallel/blob/branches/3.3-px/examples/wiki/wiki.py#L294), which loads a trie with 27 million entries, each one mapping a title to a 64-bit byte offset within a 60GB XML file.  We then load a sorted NumPy array of all 64-bit offsets, which allows us to extract the exact byte range a given title's content appears within the XML file, allowing a client to issue a ranged request for those bytes to get the exact content via a single call to `TransmitFile`, which returns immediately, but sets up the necessary structures for the kernel to send that byte range directly to the client without further interaction from us.  (*XXX: this isn't an application to Guinnness World Records' Longest Sentence Award.  Fix.*)  The working set size of the `python.exe` process is about 11GB when the trie and NumPy array are loaded.  Thus, `multiprocessing` would not be feasible, as you'd have 8 separate processes of 11GB if you had 8 cores and started 8 workers, requiring 88GB just for the processes.  The number of allocated objects is around 27.1 million; the `datrie` library has to allocate a `PyObject` if the value is greater than a 32-bit integer (or is an arbitrary object), and all of our offsets are 64-bit.  This is significant because it demonstrates the competitive advantage PyParallel has against other languages when dealing with large heap sizes whilst simultaneously avoiding the need for continual GC-motivated heap traversal under loaded memory allocation pressure.  We ellaborate on this shortly.
 
 For a more contained example, we present the following, which loads an array with a billion elements, consuming about 9GB of memory, then exposes a HTTP server that services client requests in parallel, randomly picking a slice of 10 elements within the array and summing it.  The principles are the same as the Wikipedia instant search server (random access to huge data structures in parallel, where request latency and throughput scales linearly with cores and concurrency up to ncpu). 
 
@@ -213,9 +213,11 @@ This overhead is an acceptable trade-off when we need to resolve our `ctx` varia
 
 --
 
-### Parallel Contexts and Parallel Work Submission
+### Proof-of-concept: `parallel.map()`
 
-Detecting whether or not we're in a parallel context isn't much good when we don't have any concept yet of a parallel context, nor any way to get into one even if we did.  Our [forth commit](https://hg.python.org/sandbox/trent/rev/58ccd7d90f5b) on the forth day of development eventually got our forth attempt at `parallel.map()` working, appropriately named `parallel.t4()`.
+Detecting whether or not we're in a parallel context isn't much good when we don't have any concept yet of a parallel context, nor any way to get into one even if we did.
+
+Our [forth commit](https://hg.python.org/sandbox/trent/rev/58ccd7d90f5b) on the forth day of development eventually got our forth attempt at `parallel.map()` working, appropriately named `parallel.t4()`.
 
 (We're unsure about the significance of four.  But hey, at least it's not six.)
 
@@ -236,9 +238,11 @@ def t4_2():
     print(result)
 ```
 
-Granted, it was prefaced with the caveat *"for lists less than 150 items, otherwise, not so much with the working"*, and the implementation was pretty horrendous, but it was positive confirmation that there was some merit in the concept.
+Granted, it was prefaced with the caveat *"for lists less than 150 items, otherwise, not so much with the working"*, and the implementation was pretty horrendous.  However, it worked well enough to serve as a proof of concept; the approach had merit.
 
 > *It's fun to look back on the initial commits.  [`pyparallel.c`](https://hg.python.org/sandbox/trent/file/58ccd7d90f5b/Python/pyparallel.c) was an adorable 50-odd lines at the time.  It [currently](https://github.com/pyparallel/pyparallel/blob/branches/3.3-px/Python/pyparallel.c) sits at 14,433 lines at the time of writing.  We feel this is an appropriate time to quote Wes McKinney, mostly as a self-defense strategy: [few things kill productivity in a new project like prematurely breaking things up into lots of small files](https://twitter.com/wesmckinn/status/550030559703863296).*
+
+
 
 --
 ...
@@ -364,6 +368,327 @@ server = async.server('0.0.0.0', 8080)
 async.register(transport=server, protocol=Hello)
 async.run()
 ```
+
+# Examples
+
+> *Copy-and-paste from e-mail...*
+
+
+```python
+    import datrie
+    import numpy as np
+    import pyodbc
+    import async
+    from collections import defaultdict
+    from async.http.server import (
+        router,
+        make_routes,
+        HttpServer,
+        RangedRequest,
+    )
+
+    # Tell PyParallel to invoke the tp_dealloc method explicitly
+    # for these classes when rewinding a heap after a parallel
+    # callback has finished.  (Implementation detail: this toggles
+    # the Py_TPFLAGS_PX_DEALLOC flag in the TypeObject's tp_flags;
+    # when PyParallel intercepts PyObject_NEW/INIT (init_object),
+    # classes (PyTypeObject *tp) with this flag set will be tracked
+    # in a linked-list that is local to the parallel context being
+    # used to service this client.  When the context has its heaps
+    # rewound back to the initial state at the time of the snapshot,
+    # it will call tp_dealloc() explicitly against all objects of
+    # this type that were encountered.)
+    async.register_dealloc(pyodbc.Connection)
+    async.register_dealloc(pyodbc.Cursor)
+    async.register_dealloc(pyodbc.Row)
+
+    # Load 29 million titles.  RSS += ~9.5GB.
+    TITLES = datrie.Trie.load('titles.trie')
+    # Load 15 million 64-bit offsets. RSS += ~200MB.
+    OFFSETS = np.load('offsets.npy')
+    XML = 'enwiki-20150205-pages-articles.xml'
+
+    class WikiServer(HttpServer):
+        # All of these methods are automatically invoked in
+        # parallel.  HttpServer implements a data_received()
+        # method which prepares the request object and then
+        # calls the relevant method depending on the URL, e.g.
+        # http://localhost/user/foo will call the user(request,
+        # name='foo').  If we want to "write" to the client,
+        # we return a bytes, bytearray or unicode object from
+        # our callback (that is, we don't expose a socket.write()
+        # to the user).
+        #
+        # Just before the PyParallel machinery invokes the
+        # callback (via a simple PyObject_CallObject), though,
+        # it takes a snapshot of its current state, such that
+        # the exact state can be rolled back to (termed a socket
+        # "rewind") when this callback is complete.  If we don't
+        # return a sendable object back, this rewind happens
+        # immediately, and then we go straight into a read call.
+        # If we do return something sendable, we send it.  When
+        # that send completes, *then* we do the rewind, then we
+        # issue the next read/recv call.
+        #
+        # This approach is particularly well suited to parallel
+        # callback execution because none of the objects we create
+        # as part of the callback are needed when the callback
+        # completes.  No garbage can accumulate because nothing
+        # can live longer than that callback.  That obviates the
+        # need for two things: reference counting against any object
+        # in a parallel context, and garbage collection.  Those
+        # things are useful for the main thread, but not parallel
+        # contexts.
+        #
+        # What if you do want to keep something around after
+        # the callback?  If it's a simple scalar type, the
+        # following will work:
+        #   class Server:
+        #       name = None
+        #       @route
+        #       def set_name(self, request, name):
+        #           self.name = name.upper()
+        #           ^^^^^^^^^ we intercept that setattr and make
+        #                     a copy of (the result of) name.upper()
+        #                     using memory allocation from a different
+        #                     heap that persists as long as the client
+        #                     stays connnected.  (There's actually
+        #                     support for alternatively persisting
+        #                     the entire heap that the object was
+        #                     allocated from, which we could use if
+        #                     we were persisting complex, external,
+        #                     or container types where simply doing
+        #                     a memcpy() of a *base + size_t wouldn't
+        #                     be feasible.  However, I haven't wired
+        #                     up this logic to the socket context
+        #                     logic yet.)
+        #       @route
+        #       def name(self, request):
+        #           return json_serialization(request, self.name)
+        #                                              ^^^^^^^^^
+        #                                   This will return whatever
+        #                                   was set in the call above.
+        #                                   Once the client disconnects,
+        #                                   the value disappears.
+        #
+        #       (Actually I think if you wanted to persist the object
+        #        for the lifetime of the server, you could probably
+        #        do `request.transport.parent.name = xyz`; or at least,
+        #        if that doesn't currently work, the required mechanics
+        #        definitely exist, so it would just need to be wired
+        #        up.)
+        #
+        # If you want to keep an object around past the lifetime of
+        # the connected client and the server, then send it to the main
+        # thread where it can be tracked like a normal Python object:
+        #
+        # USERS = async.dict()
+        #         ^^^^^^^^^^^^ shortcut for:
+        #                           foo = {}
+        #                           async.protect(foo)
+        #                      or just:
+        #                           foo = async.protect({})
+        #         (On the backend, this instruments[3] the object such
+        #          that PyParallel can intercept setattr/setitem and
+        #          getattr/getitem calls and "do stuff"[4], depending
+        #          on the context.)
+
+[3]: https://bitbucket.org/tpn/pyparallel/src/8528b11ba51003a9821ceb75683ee96ed33db28a/Python/pyparallel.c?at=3.3-px#cl-1796
+[4]: https://bitbucket.org/tpn/pyparallel/src/8528b11ba51003a9821ceb75683ee96ed33db28a/Python/pyparallel.c?at=3.3-px#cl-1632
+
+        #
+        # class MyServer(HttpServer):
+        #   @route
+        #   ^^^^^^ Ignore the mechanics of this, it's just a helper
+        #          decorator I used to translate a HTTP GET for
+        #          /login/foo to a function call of `login(name='foo')`.
+        #          (see the bowls of async.http.server for details).
+        #   def login(self, request, name):
+        #       @call_from_main_thread
+        #       def _save_name(n):
+        #           USERS[n] = async.rdtsc()
+        #           return len(USERS)
+        #       count = _save_name(name)
+        #       return json_serialization(request, {'count': count})
+        #
+        # The @call_from_main_thread decorator will enqueue a work
+        # item to the main thread, and then wait on the main thread's
+        # response.  The main thread executes the callback and notifies
+        # the parallel thread that the call has been completed and the
+        # return value (in this case the value of `len(USERS)`).  The
+        # parallel thread resumes and finishes the client request.
+        # Note that this will implicitly serialize execution; any number
+        # of parallel requests can submit main thread work, but the
+        # main thread can only call them one at a time.  So, you'd
+        # usually try and avoid this, or at least remove it from your
+        # application's hot code path.
+
+        connect_string = None
+        all_users_sql = 'select * from user'
+        one_user_sql = 'select * from user where login = ?'
+
+        secret_key = None
+
+        @route
+        def wiki(self, request, name):
+            # http://localhost/wiki/Python: name = Python
+            if name not in TITLES:
+                self.error(request, 404)
+
+            # log(n) lookup against a trie with 29 million keys.
+            offset = TITLES[name][0]
+            # log(n) binary search against a numpy array with 15
+            # million int64s.
+            ix = OFFSETS.searchsorted(offset, side='right')
+            # OFFSETS[ix] = what's the offset after this?
+            (start, end) = (ix-7, OFFSETS[ix]-11)
+            # -7, +11 = adjust for the fact that all of the offsets
+            # were calculated against the '<' of '<title>Foo</title>'.
+            range_request = '%d-%d' % (start, end)
+            request.range = RangedRequest(range_request)
+            request.response.content_type = 'text/xml; charset=utf-8'
+            return self.sendfile(request, XML)
+
+        @route
+        def users(self, request):
+            # ODBC driver managers that implement connection pooling
+            # behind the scenes play very nicely with our
+            # pyodbc.connect() call here, returning a connection
+            # from the pool (when able) without blocking.
+            con = pyodbc.connect(self.connect_string)
+
+            # The next three odbc calls would all block (in the
+            # traditional sense), so this current thread would
+            # not be able to serve any other requests whilst
+            # waiting for completion -- however, this is far
+            # less of a problem for PyParallel than single-threaded
+            # land as other threads will keep servicing requests
+            # in the mean time.  (ODBC 3.8/SQL Server 2012/Windows 8
+            # did introduce async notification, such that we could
+            # request that an event be set when the cursor/query/call
+            # has completed, which we'd tie in to PyParallel by
+            # submitting a threadpool wait (much like we do for async
+            # DNS lookup[5], also added in Windows 8), however, it was
+            # going to require a bit of modification to the pyodbc
+            # module to support the async calling style, so, all the
+            # calls stay synchronous for now.)
+
+[5]: https://bitbucket.org/tpn/pyparallel/src/8528b11ba51003a9821ceb75683ee96ed33db28a/Python/pyparallel.c?at=3.3-px#cl-7616
+
+            cur = con.cursor()
+            cur.execute(self.all_users_sql)
+            return json_serialization(request, cur.fetchall())
+
+        @route
+        def user(self, request, login):
+            con = pyodbc.connect(self.connect_string)
+            cur = con.cursor()
+            cur.execute(self.one_user_sql, (login,))
+            return json_serialization(request, cur.fetchall())
+
+        @route
+        def set_secret_key(self, request, key):
+            # http://localhost/set_secret_key/foobar
+            # An example of persisting a scalar for the lifetime
+            # of the thread (that is, until it disconects or EOFs).
+            try:
+                self.secret_key = [ key, ]
+            except ValueError:
+                # This would be hit, because we've got guards in place
+                # to assess the "clonability" of an object at this
+                # point[6].  (Ok, after reviewing the code, we don't,
+                # but at least we'd crash.)
+[6]: https://bitbucket.org/tpn/pyparallel/src/8528b11ba51003a9821ceb75683ee96ed33db28a/Python/pyparallel.c?at=3.3-px#cl-4944
+
+            # However, this would work fine, essentially memcpy'ing
+            # the key object at the time of assignment using a different
+            # heap to the one that automatically gets reset at the end
+            # of the callback.
+            self.secret_key = key
+
+        @route
+        def secret_key(self, request):
+            # http://localhost/secret_key -> 'foobar'
+            return json_serialization(request, {'key': self.secret_key})
+
+        @route
+        def stats(self, request):
+            # Handy little json representation of various system stats;
+            # active parallel contexts, I/O hogs, memory load, etc.
+            stats = {
+                'system': dict(sys_stats()),
+                'server': dict(socket_stats(request.transport.parent)),
+                'memory': dict(memory_stats()),
+                'contexts': dict(context_stats()),
+                'elapsed': request.transport.elapsed(),
+                'thread': async.thread_seq_id(),
+            }
+            return json_serialization(request, stats)
+
+        @route
+        def debug(self, request):
+            # Don't call print() or any of the sys.std(err|out)
+            # methods in a parallel context.  If you want to do some
+            # poor man's debugging with print statements in lieu of not
+            # being able to attach a pdb debugger (tracing is disabled
+            # in parallel threads), then use async.debug().  (On
+            # Windows, this writes the message to the debug stream,
+            # which you'd monitor via dbgview or VS.)
+            async.debug("received request: %s" % request.data)
+
+            # Avoid repr() at the moment in parallel threads; it uses
+            # PyThreadState_SetDictItem() to control recursion depths,
+            # which I haven't made safe to call from a parallel context.
+
+            # If you want to attach Visual Studio debugger at this point
+            # though, you can do so via:
+            async.debugbreak()
+            # (That literally just generates an INT 3.)
+
+        @route
+        def shutdown(self, request):
+            # Handy helper for server shutdown (stop listening on the
+            # bound IP:PORT, wait for all running client callbacks to
+            # complete, then return.  Totally almost works at the
+            # moment[7].)
+[7]: https://bitbucket.org/tpn/pyparallel/src/8528b11ba51003a9821ceb75683ee96ed33db28a/Python/pyparallel.c?at=3.3-px#cl-11818
+            request.transport.shutdown()
+
+    def main():
+        server = async.server('0.0.0.0', port)
+        protocol = HttpServer
+        protocol.connect_string = 'Driver={SQL Server}...'
+        async.register(transport=server, protocol=protocol)
+        ^^^^^^^^^^^^^^ this will create a special 'server' instance
+                       of the protocol, which will issue the bind()
+                       call.  It then creates a configurable number
+                       (currently ncpu * 2) of parallel contexts
+                       and triggers parallel AcceptEx() invocation
+                       (you can prime "pre-accepted" sockets on Windows,
+                       which removes the serialization limits of
+                       accept() on POSIX).
+
+        # If an exception occurs in a parallel thread, it is queued
+        # to a special list the main thread has.  The main thread
+        # checks this list each time async.run_once() is called, so,
+        # we call it here just to propagate any exceptions that
+        # may have already occurred (like attempting to bind to an
+        # invalid IP, or submitting a protocol that had an error).
+        async.run_once()
+        return server
+        # (This also facilitates interactive console usage whilst
+        #  serving request in parallel.)
+
+    if __name__ == '__main__':
+        main()
+        # Run forever.  Returns when there are no active contexts
+        # or ctrl-c is pressed.
+        async.run()
+```
+
+# Synchronous versus Asynchronous I/O
+--
+Synchronous I/O has less overhead than asynchronous I/O.  
 
 # XXX TODO
  - HTTP parser written in Python, then accelerated via SSE with picohttpparser's HTTP parser library.
