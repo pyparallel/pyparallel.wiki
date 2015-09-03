@@ -20,13 +20,13 @@ We encourage existing committers to play around and experiment, to fork and to s
 
 # Catalyst
 --
-> *XXX this next sentence is abrupt; where's asyncio come from?  Improve the segue.*
 
 PyParallel and `asyncio` share the same origin.  They were both products of an innocuous e-mail to `python-ideas` in September 2012 titled [asyncore: included batteries don't fit](https://mail.python.org/pipermail/python-ideas/2012-October/016311.html).  The general discussion centered around providing better asynchronous I/O primitives in Python 3.4.  PyParallel took the wildly ambitious (and at the time, somewhat ridiculous) path of trying to solve both asynchronous I/O and the parallel problem at the same time.  The efforts paid off, as we consider the whole experiment to be a success (at least in terms of its original goals), but it is a much longer term project, alluded to above.  There is some inevitable overlap between the `asyncio` interface, and the `async` interface we exposed for PyParallel.  Additionally, `async` became a keyword in Python 3.5, so we will need to change the module name when we rebase against 3.5.  The most likely name will be `parallel`.  At the time of writing (August 2015), all examples and public documentation to date, including examples in this document, use the `async` module name.
 
+> Note: the parallel facilities provided by PyParallel are actually complementary to the single-threaded event loop facilities provided by `asyncio`.  In fact, we envision hybrid solutions emerging that use `asyncio` to drive the parallel facilities behind the scenes, where the main thread dispatches requests to parallel servers behind the scenes, acting as the coordinator for parallel computation.
+
 # Overview
 --
-> *XXX also abrupt.  Fix.*
 
 We expose a new `async` module to Python user code which must be used in order to leverage the new parallel execution facilities.  Specifically, users implement completion-oriented protocol classes, then *register* them with PyParallel TCP/IP *client* or *server* objects.
 
@@ -45,11 +45,17 @@ async.run()
 
 The protocol callbacks are automatically executed in parallel.  This is achieved by creating parallel contexts for each client socket that connects to a server.  The parallel context owns the underlying socket object, and all memory allocations required during callback execution are served from the context's heap, which is a simple block allocator.  If callbacks need to send data back to the client, they must return a sendable object: `bytes`, `bytearray` or `string`.  (That is, they do not explicitly call `read()` and `write()` methods against the transport directly.)  If the contents of a file needs to be returned, `transport.sendfile()` can be used.  Byte ranges can also be efficiently returned via `transport.ranged_sendfile()`.  Both of these methods serve file content directly from the kernel's cache via `TransmitFile`.
 
-The semantic behavior of the "main thread" (the current thread holding the GIL) is unchanged.  Instead, we introduce the notion of a parallel thread (or parallel context), and parallel objects, which are `PyObjects` allocated from parallel contexts.  We provide an efficient way to detect if we're in a parallel thread via the `Py_PXCTX()` macro, as well as a way to detect if a `PyObject` was allocated from a parallel thread via `Py_ISPX(ob)`.  Using only these two facilities, we are able to intercept all thread-sensitive parts of the interpreter and redirect to our new parallel alternative if necessary.
-  
+### GIL Semantics Unchanged
+
+The semantic behavior of the "main thread" (the current thread holding the GIL) is unchanged.  Instead, we introduce the notion of a parallel thread (or parallel context), and parallel objects, which are `PyObjects` allocated from parallel contexts.  We provide an efficient way to detect if we're in a parallel thread via the `Py_PXCTX()` macro, as well as a way to detect if a `PyObject` was allocated from a parallel thread via `Py_ISPX(ob)`.  Using only these two facilities, we are able to intercept all thread-sensitive parts of the interpreter and redirect to our new parallel alternative if necessary.  (The GIL entry and exit macros, `Py_BEGIN_THREAD_STATE` and `Py_END_THREAD_STATE` respectively, also get ignored in parallel contexts.)
+
+### Restriction: Don't Persist Parallel Objects
+
 We introduce one new restriction that will affect existing Python code (and C extensions): *don't persist parallel objects*.  More explicitly, don't cache objects that were created during parallel callback processing.
 
-For the CPython interpreter internals (in C), this means avoiding the following: freelist manipulation, first-use static PyObject initialization, and unicode interning.  On the Python side, this means avoiding mutation of global state (or, more specifically, avoiding mutation Python objects that were allocated from the main thread).
+For the CPython interpreter internals (in C), this means avoiding the following: freelist manipulation, first-use static PyObject initialization, and unicode interning.  On the Python side, this means avoiding mutation of global state (or, more specifically, avoiding mutation of Python objects that were allocated from the main thread; don't append to a main thread list or assign to a main thread dict from a parallel thread).
+
+### Reference Counting and Garbage Collection in Parallel Contexts
 
 We approached the problem of referencing counting and garbage collection within parallel contexts using a rigorous engineering methodology that can be summed up as follows: *let's not do it, and see what happens*.  Nothing happened, so we don't do it.
 
@@ -61,13 +67,15 @@ This is effective for the same reason generational garbage collectors are effect
 
 Thus, PyParallel requires no changes to existing reference counting and garbage collection semantics or APIs.  `Py_INCREF(op)` and `Py_DECREF(op)` get ignored in parallel contexts, and GC-specific calls like `PyObject_GC_New()` simply get re-routed to our custom parallel object allocator in the same fashion as `PyObject_New()`.  This obviates the need for fine-grain, per-object locking, as well as the need for a thread-safe, concurrent garbage collector.
 
-> *XXX Need to comment on how `Py_BEGIN_THREAD` and `Py_END_THREAD` (or whatever they're called) also get ignored during parallel contexts.*
-
 This is significant when you factor in how Python's scoping works at a language level: Python code executing in a parallel thread can freely access any non-local variables created by the "main thread".  That is, it has the exact same scoping and variable name resolution rules as any other Python code.  This facilitates loading large data structures from the main thread and then freely accessing them from parallel callbacks.
 
-We demonstrate this with our simple [Wikipedia "instant search" server](https://github.com/pyparallel/pyparallel/blob/branches/3.3-px/examples/wiki/wiki.py#L294), which loads a trie with 27 million entries, each one mapping a title to a 64-bit byte offset within a 60GB XML file.  We then load a sorted NumPy array of all 64-bit offsets, which allows us to extract the exact byte range a given title's content appears within the XML file, allowing a client to issue a ranged request for those bytes to get the exact content via a single call to `TransmitFile`, which returns immediately, but sets up the necessary structures for the kernel to send that byte range directly to the client without further interaction from us.  (*XXX: this isn't an application to Guinnness World Records' Longest Sentence Award.  Fix.*)  The working set size of the `python.exe` process is about 11GB when the trie and NumPy array are loaded.  Thus, `multiprocessing` would not be feasible, as you'd have 8 separate processes of 11GB if you had 8 cores and started 8 workers, requiring 88GB just for the processes.  The number of allocated objects is around 27.1 million; the `datrie` library can efficiently store values if they're a 32-bit integer, however, our offsets are 64-bit, so an 80-something byte `PyObject` needs to be allocated to represent each one.  This is significant because it demonstrates the competitive advantage PyParallel has against other languages when dealing with large heap sizes and object counts, whilst simultaneously avoiding the need for continual GC-motivated heap traversal, a product of memory allocation pressure (which is an inevitable side-effect of high-end network load, where incoming links are saturated at line rate).  *(XXX #sentencegore.)*  We ellaborate on this shortly.
+We demonstrate this with our simple [Wikipedia "instant search" server](https://github.com/pyparallel/pyparallel/blob/branches/3.3-px/examples/wiki/wiki.py#L294), which loads a trie with 27 million entries, each one mapping a title to a 64-bit byte offset within a 60GB XML file.  We then load a sorted NumPy array of all 64-bit offsets, which allows us to extract the exact byte range a given title's content appears within the XML file, allowing a client to issue a ranged request for those bytes to get the exact content via a single call to `TransmitFile`.  This call returns immediately, but sets up the necessary structures for the kernel to send that byte range directly to the client without further interaction from us.
 
-For a more contained example, we present the following.  We load an array with a billion elements, consuming about 9GB of memory, then exposes a HTTP server that services client requests in parallel, randomly picking a slice of 10 elements within the array and summing it.  The principles are the same as the Wikipedia instant search server (random access to huge data structures in parallel, where request latency and throughput scale linearly with cores and concurrency up to ncpu). 
+The working set size of the `python.exe` process is about 11GB when the trie and NumPy array are loaded.  Thus, `multiprocessing` would not be feasible, as you'd have 8 separate processes of 11GB if you had 8 cores and started 8 workers, requiring 88GB just for the processes.  The number of allocated objects is around 27.1 million; the `datrie` library can efficiently store values if they're a 32-bit integer, however, our offsets are 64-bit, so an 80-something byte `PyObject` needs to be allocated to represent each one.
+
+This is significant because it demonstrates the competitive advantage PyParallel has against other languages when dealing with large heap sizes and object counts, whilst simultaneously avoiding the need for continual GC-motivated heap traversal, a product of memory allocation pressure (which is an inevitable side-effect of high-end network load, where incoming links are saturated at line rate).  We ellaborate on this shortly.
+
+For a more contained example, we present the following.  We load an array with a billion elements, consuming about 9GB of memory, then expose a HTTP server that services client requests in parallel, randomly picking a slice of 10 elements within the array and summing it.  The principles are the same as the Wikipedia instant search server (random access to huge data structures in parallel, where request latency and throughput scale linearly with cores and concurrency up to ncpu). 
 
 ```python
 import numpy as np
@@ -122,7 +130,6 @@ This is significant as it allows us to continue to leverage the stellar work don
 
 Additionally, because code executed within parallel contexts is normal Python code, we can run it in a single-threaded fashion from the main thread during development, which allows the normal debugging and unit testing facilities needed at such a stage.  (We also implement experimental support for a parallel thread to acquire the GIL and *become* the main thread in order to further assist debugging efforts.)
 
-> *XXX another abrupt segue; potentially better suited to a summary at the end.*
 
 We attribute the success of the PyParallel experiment to five key things:
 
