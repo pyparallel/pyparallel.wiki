@@ -262,8 +262,10 @@ Branch branches/3.5 set up to track remote branch branches/3.5 from origin.
 
 ### TL;DR steps for keeping in sync
 
+*Sep 6th 2015*
+
 ```
-% cd ~/src/px-gh-bb
+% cd ~/src/pyparallel
 % cat .hg/hgrc
 [paths]
 default = https://bitbucket.org/tpn/pyparallel
@@ -321,7 +323,6 @@ remote: added 9 changesets with 22 changes to 14 files
 * branches/3.5
   master
 % git pull bitbucket
-% git pull bitbucket
 searching for changes
 adding changesets
 adding manifests
@@ -337,7 +338,6 @@ From hg::https://bitbucket.org/tpn/pyparallel
 You asked to pull from the remote 'bitbucket', but did not specify
 a branch. Because this is not the default configured remote
 for your current branch, you must specify a branch on the command line.
-% git pull bitbucket branches/3.5
 % git pull bitbucket branches/3.5
 searching for changes
 no changes found
@@ -365,5 +365,17 @@ Writing objects: 100% (29/29), 9.59 KiB | 0 bytes/s, done.
 Total 29 (delta 24), reused 12 (delta 8)
 To gh:pyparallel/pyparallel
    bc58baa..eeef39d  branches/3.5 -> branches/3.5
+```
+
+So for next time, exact commands to try:
+
+```bash
+cd ~/src/pyparallel
+hg pull upstream
+hg push default
+cd ~/src/px-bb-gh
+git branch | grep '^* branches/3.5' > /dev/null || git checkout branches/3.5
+git pull bitbucket branches/3.5
+git push
 ```
 
