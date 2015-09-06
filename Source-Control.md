@@ -184,6 +184,33 @@ From hg::https://bitbucket.org/tpn/pyparallel
  * [new tag]         v3.5.0b4   -> v3.5.0b4
 ```
 
+> Update (Sep 6th 2015): I just re-ran `hg pull upstream`, `hg push default` and `git fetch bitbucket`, and it didn't pull down all new revisions again:
+
+```
+% git fetch bitbucket
+searching for changes
+adding changesets
+adding manifests
+adding file changes
+added 467 changesets with 692 changes to 210 files
+WARNING: Branch 'default' has more than one head, consider merging
+progress revision 97954 'default' (100/425)
+progress revision 98054 'default' (200/425)
+progress revision 98154 'default' (300/425)
+progress revision 98254 'default' (400/425)
+progress revision 97941 '2.7' (100/43)
+progress revision 98141 '2.7' (300/43)
+From hg::https://bitbucket.org/tpn/pyparallel
+   fade4de..4676027  branches/default -> origin/branches/default
+ + da138c3...e4b84c3 branches/3.3-px -> origin/branches/3.3-px  (forced update)
+   001e268..a2538be  branches/3.4 -> origin/branches/3.4
+   66e3dda..f391815  branches/3.5 -> origin/branches/3.5
+   f85ef9d..168b2f9  branches/2.7 -> origin/branches/2.7
+   10d26e3..4676027  master     -> origin/master
+ * [new tag]         v3.5.0rc1  -> v3.5.0rc1
+ * [new tag]         v3.5.0rc2  -> v3.5.0rc2
+```
+
 Pushing the CPython changes from Mercurial back to Github:
 
 ```
