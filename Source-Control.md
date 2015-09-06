@@ -259,3 +259,111 @@ To gh:pyparallel/pyparallel
  * [new branch]      branches/3.5 -> branches/3.5
 Branch branches/3.5 set up to track remote branch branches/3.5 from origin.
 ```
+
+### TL;DR steps for keeping in sync
+
+```
+% cd ~/src/px-gh-bb
+% cat .hg/hgrc
+[paths]
+default = https://bitbucket.org/tpn/pyparallel
+upstream = https://hg.python.org/cpython
+% hg pull upstream
+pulling from https://hg.python.org/cpython
+searching for changes
+adding changesets
+adding manifests
+adding file changes
+added 9 changesets with 22 changes to 14 files
+(run 'hg update' to get a working copy)
+% hg push default
+pushing to https://bitbucket.org/tpn/pyparallel
+searching for changes
+remote: adding changesets                                                                                            
+remote: adding manifests                                                                                             
+remote: adding file changes                                                                                          
+remote: added 9 changesets with 22 changes to 14 files                  
+% cd ~/src/px-bb-gh
+% cat .git/config
+[core]
+	repositoryformatversion = 0
+	filemode = true
+	bare = false
+	logallrefupdates = true
+	ignorecase = true
+	precomposeunicode = true
+#[remote "origin"]
+#	url = hg::https://bitbucket.org/tpn/pyparallel
+#	fetch = +refs/heads/*:refs/remotes/origin/*
+[remote "bitbucket"]
+	url = hg::https://bitbucket.org/tpn/pyparallel
+	fetch = +refs/heads/*:refs/remotes/origin/*
+[remote "github"]
+	url = gh:pyparallel/pyparallel
+	fetch = +refs/heads/*:refs/remotes/origin/*
+[remote "origin"]
+	url = gh:pyparallel/pyparallel
+	fetch = +refs/heads/*:refs/remotes/origin/*
+[branch "master"]
+	remote = origin
+	merge = refs/heads/master
+#[branch "3.3-px"]
+#	remote = github
+#	merge = refs/heads/3.3-px
+[branch "branches/3.3-px"]
+	remote = origin
+	merge = refs/heads/branches/3.3-px
+[branch "branches/3.5"]
+	remote = origin
+	merge = refs/heads/branches/3.5
+% git branch
+  branches/3.3-px
+* branches/3.5
+  master
+% git pull bitbucket
+% git pull bitbucket
+searching for changes
+adding changesets
+adding manifests
+adding file changes
+added 9 changesets with 22 changes to 14 files
+WARNING: Branch 'default' has more than one head, consider merging
+From hg::https://bitbucket.org/tpn/pyparallel
+   4676027..e2cfbbd  branches/default -> origin/branches/default
+   a2538be..71dec51  branches/3.4 -> origin/branches/3.4
+ + bc58baa...b9781b4 branches/3.5 -> origin/branches/3.5  (forced update)
+   168b2f9..07a50ce  branches/2.7 -> origin/branches/2.7
+   4676027..e2cfbbd  master     -> origin/master
+You asked to pull from the remote 'bitbucket', but did not specify
+a branch. Because this is not the default configured remote
+for your current branch, you must specify a branch on the command line.
+% git pull bitbucket branches/3.5
+% git pull bitbucket branches/3.5
+searching for changes
+no changes found
+From hg::https://bitbucket.org/tpn/pyparallel
+ * branch            branches/3.5 -> FETCH_HEAD
+
+  1 Merge branch 'branches/3.5' of hg::https://bitbucket.org/tpn/pyparallel into branches/3.5
+  2 
+  3 # Please enter a commit message to explain why this merge is necessary,
+  4 # especially if it merges an updated upstream into a topic branch.
+  5 #
+  6 # Lines starting with '#' will be ignored, and an empty message aborts
+  7 # the commit.
+Merge made by the 'recursive' strategy.
+ Lib/html/parser.py          |  10 ++++-
+ Lib/test/test_htmlparser.py |  15 +++++--
+ Lib/test/test_shutil.py     | 172 +++++++++++++++++++++++++++++++++++++++------------------------------------------
+ Misc/NEWS                   |   6 ++-
+ 4 files changed, 109 insertions(+), 94 deletions(-)
+% git push
+Counting objects: 29, done.
+Delta compression using up to 8 threads.
+Compressing objects: 100% (21/21), done.
+Writing objects: 100% (29/29), 9.59 KiB | 0 bytes/s, done.
+Total 29 (delta 24), reused 12 (delta 8)
+To gh:pyparallel/pyparallel
+   bc58baa..eeef39d  branches/3.5 -> branches/3.5
+```
+
