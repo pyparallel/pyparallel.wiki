@@ -379,3 +379,36 @@ git pull bitbucket branches/3.5
 git push
 ```
 
+> Update 17th September 2015
+
+The above worked, but also had to do `git pull bitbucket` to pick up the v3.5.0 tags:
+
+```bash
+% git pull bitbucket                                                          
+searching for changes
+no changes found
+WARNING: Branch 'default' has more than one head, consider merging
+progress revision 98633 'default' (300/286)
+From hg::ssh://hg@bitbucket.org/tpn/pyparallel
+   e2cfbbd..10e7b3b  branches/default -> origin/branches/default
+ + 87ae1b0...e4b84c3 branches/3.3-px -> origin/branches/3.3-px  (forced update)
+   71dec51..d4217b6  branches/3.4 -> origin/branches/3.4
+ + 95aaa73...1abc598 branches/3.5 -> origin/branches/3.5  (forced update)
+   07a50ce..c998a79  branches/2.7 -> origin/branches/2.7
+   c949c34..e0b0cc2  branches/3.3 -> origin/branches/3.3
+   10d26e3..10e7b3b  master     -> origin/master
+ * [new tag]         v3.5.0     -> v3.5.0
+ * [new tag]         v3.5.0rc3  -> v3.5.0rc3
+ * [new tag]         v3.5.0rc4  -> v3.5.0rc4
+You asked to pull from the remote 'bitbucket', but did not specify
+a branch. Because this is not the default configured remote
+for your current branch, you must specify a branch on the command line.
+% git push 
+Everything up-to-date
+% git push --tags
+Total 0 (delta 0), reused 0 (delta 0)
+To gh:pyparallel/pyparallel
+ * [new tag]         v3.5.0 -> v3.5.0
+ * [new tag]         v3.5.0rc3 -> v3.5.0rc3
+ * [new tag]         v3.5.0rc4 -> v3.5.0rc4
+```
