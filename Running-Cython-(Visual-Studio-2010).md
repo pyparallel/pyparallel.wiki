@@ -7,7 +7,8 @@ Targets available:
 * ListCython
 * CythonAnnotate
 
-From a VS 2010 prompt:
+From a VS 2010 prompt, change into `PCbuild`, run `msbuild /t:<type> pythoncore.vcxproj`, e.g.:
+
 ```
 C:\Users\Trent\Home\src\pyparallel\PCbuild>msbuild /t:AllCython pythoncore.vcxproj
 Microsoft (R) Build Engine version 4.6.79.0
